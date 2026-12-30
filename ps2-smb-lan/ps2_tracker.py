@@ -12,7 +12,7 @@ CLIENT_ID = "1587658994393161876"
 SMB_FOLDER =r"D:\PS2SMB"
 POLL_INTERVAL = 5  # Segundos entre cada revisión
 STATS_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "ps2_stats.json")
-_aviso_net_file = False
+_aviso_smb = False
 
 def limpiar_nombre_juego (ruta):
     nombre = os.path.basename(ruta)
@@ -26,26 +26,29 @@ def limpiar_nombre_juego (ruta):
 
 def obtener_iso_activa(): 
     r"""Consulta a Windows qué archivo de D:\PS2SMB tiene abierto la PS2 por SMB."""
-    global _aviso_net_file
+    global _aviso_smb
     try:
         resultado = subprocess.check_output(
-            ["net", "file"],
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-SmbOpenFile | Select-Object -ExpandProperty Path"
+            ],
             text=True,
             stderr=subprocess.DEVNULL,
-            encoding="cp850",
+            encoding="utf-8",
             errors="ignore"
         )
-        _aviso_net_file = False
+        _aviso_smb = False
         for linea in resultado.splitlines():
-            if SMB_FOLDER.lower() in linea.lower() and ".iso" in linea.lower():
-                # Extrae la ruta completa desde D:\PS2SMB hasta .iso
-                match = re.search(r'([A-Z]:\\.+?\.iso)', linea, re.IGNORECASE)
-                if match:
-                    return match.group(1)
+            ruta = linea.strip()
+            if SMB_FOLDER.lower() in ruta.lower() and ruta.lower().endswith(".iso"):
+                return ruta
     except subprocess.CalledProcessError:
-        if not _aviso_net_file:
-            print("[Tracker] No se pudo ejecutar 'net file'. Ejecuta la terminal como Administrador.")
-            _aviso_net_file = True
+        if not _aviso_smb:
+            print("[Tracker] No se pudo ejecutar 'Get-SmbOpenFile'. Ejecuta la terminal como Administrador.")
+            _aviso_smb = True
     except Exception:
         pass
     return None

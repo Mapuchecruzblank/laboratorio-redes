@@ -1,6 +1,6 @@
 # Configuración de Servidor SMB para PlayStation 2
 
-Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB. También documenta `ps2_tracker.py`, un script en Python para detectar el juego activo en la PS2, mostrarlo en **Discord Rich Presence** y registrar estadísticas de uso en JSON.
+Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB con **OPL (Open PS2 Loader)**. También documenta `ps2_tracker.py`, un script en Python para detectar el juego activo en la PS2, mostrarlo en **Discord Rich Presence** y registrar estadísticas de uso en JSON.
 
 ## Archivos en esta carpeta
 
@@ -10,41 +10,52 @@ Este documento detalla los pasos necesarios para conectar una consola PlayStatio
 ## Instrucciones de Configuración SMB
 
 1. **Crear el directorio raíz**
-   Crea una carpeta en el almacenamiento de tu PC y nómbrala exactamente `PS2SMB`.
+   Crea una carpeta en el almacenamiento de tu PC y nómbrala exactamente `PS2SMB`. Dentro de ella se utilizan las carpetas estándar de OPL (`DVD`, `CD`, `APPS`, `ART`, `CFG`, `CHT`, `LNG`, `THM`, `VMC`).
 
 2. **Configurar permisos de red**
-   Haz clic derecho sobre la carpeta, ve a las propiedades de uso compartido y otorga permisos de "Lectura y Escritura" para "Todos".
+   Haz clic derecho sobre la carpeta, ve a las propiedades de uso compartido y otorga permisos de **Lectura y Escritura** para **Todos**.
 
-3. **Desactivar el Firewall**
-   Desactiva temporalmente el Firewall del sistema operativo (o del antivirus) para evitar que bloquee la solicitud de conexión entrante desde la consola.
+3. **Configurar el Firewall**
+   Para probar la conexión puedes desactivar temporalmente el Firewall del sistema operativo (o del antivirus). Una vez que funcione, se recomienda volver a activarlo y crear una regla que permita únicamente el tráfico entrante **SMB (TCP 445)** en la red privada/local donde está conectada la PS2.
 
 4. **Desactivar la protección por contraseña**
-   En el Centro de redes y recursos compartidos del sistema, selecciona la opción para desactivar el uso compartido con protección por contraseña.
+   En el *Centro de redes y recursos compartidos* de Windows, desactiva el uso compartido con protección por contraseña (o, si prefieres mantenerla activa, utiliza un usuario local dedicado con contraseña configurado en OPL).
 
 5. **Asignar IP estática al PC**
-   Configura el adaptador de red de tu PC con una dirección IP manual dentro del mismo rango que utilizará la consola.
-   * Ejemplo de IP: `192.168.1.11`
-   * Máscara de subred: Por defecto (usualmente `255.255.255.0`)
+   Configura el adaptador de red Ethernet de tu PC con una dirección IP manual dentro del mismo rango que utilizará la consola:
+   * IP del PC (ejemplo): `192.168.1.11`
+   * Máscara de subred: `255.255.255.0`
 
 6. **Activar el protocolo SMB 1.0**
-   Ingresa a las características opcionales del sistema, busca y activa la casilla "Compatibilidad con el protocolo para compartir archivos SMB 1.0/CIFS". Reinicia el equipo para aplicar los cambios de red.
+   Ingresa a las características opcionales de Windows (*Activar o desactivar las características de Windows*), busca y activa la casilla **Compatibilidad con el protocolo para compartir archivos SMB 1.0/CIFS**. Reinicia el equipo para aplicar los cambios.
+   > **Nota de seguridad:** SMB 1.0 es un protocolo antiguo; úsalo únicamente en una red local aislada o en la conexión directa por cable RJ45 entre el PC y la PS2.
 
 7. **Conexión física**
    Conecta la PlayStation 2 directamente al puerto Ethernet del PC utilizando el cable RJ45.
 
-8. **Verificación de conexión**
-   Enciende la consola, inicia el gestor de juegos y verifica que la conexión de red se haya establecido correctamente para mostrar el catálogo alojado en el PC.
+8. **Configurar red en OPL (PS2) y verificar**
+   En la consola, abre **OPL → Network Config** y configura los valores para que coincidan con el PC (siguiendo el ejemplo):
+   * **IP Address Type**: `Static`
+   * **IP Address**: `192.168.1.10` *(misma subred que el PC, distinta IP)*
+   * **Mask**: `255.255.255.0`
+   * **Gateway**: `192.168.1.11`
+   * **SMB Server Address**: `192.168.1.11`
+   * **Port**: `445`
+   * **Share**: `PS2SMB`
+   * **User**: `GUEST` *(o tu usuario local si usas contraseña)*
+
+   Guarda los cambios, inicia el modo ETH/SMB y verifica que aparezca tu catálogo de juegos.
 
 ## Tracker de juegos y Discord Rich Presence (`ps2_tracker.py`)
 
-El script consulta periódicamente en Windows qué archivo `.iso` dentro de `D:\PS2SMB` mantiene abierto la PS2 mediante SMB, limpia el nombre del juego, actualiza el estado en Discord y guarda cada sesión en un archivo JSON.
+El script consulta periódicamente en Windows qué archivo `.iso` dentro de `D:\PS2SMB` mantiene abierto la PS2 mediante SMB, usando PowerShell (`Get-SmbOpenFile`) para obtener la ruta completa sin recortes. Luego limpia el nombre del juego, actualiza el estado en Discord y guarda cada sesión en un archivo JSON.
 
 ### Requisitos
 
-* **Windows** (utiliza el comando `net file` con codificación `cp850`).
+* **Windows** con **PowerShell** (utiliza `Get-SmbOpenFile | Select-Object -ExpandProperty Path` con codificación `utf-8`).
 * **Python 3**.
 * Dependencia externa: `pypresence`.
-* **Permisos de Administrador** al ejecutar la terminal (obligatorio para que `net file` pueda listar archivos abiertos por SMB).
+* **Permisos de Administrador** al ejecutar la terminal (obligatorio para que `Get-SmbOpenFile` pueda consultar archivos abiertos por SMB).
 * **Discord** abierto en el PC si deseas mostrar el estado en Rich Presence.
 * *(Opcional)* Para que se muestre el icono, debe existir una imagen llamada `ps2_logo` cargada en los *Rich Presence Assets* de la aplicación asociada al `CLIENT_ID` en el Discord Developer Portal.
 
@@ -80,7 +91,7 @@ En `ps2_tracker.py` puedes ajustar estas constantes según tu entorno:
 ### Funciones principales
 
 * **`limpiar_nombre_juego(ruta)`**: obtiene el nombre base del archivo, elimina la extensión `.iso`/`.ISO`, remueve códigos de catálogo de PS2 (por ejemplo `SLUS_212.40.` o `SCES_512.34.`) y reemplaza los guiones bajos (`_`) por espacios.
-* **`obtener_iso_activa()`**: ejecuta `net file` para detectar qué `.iso` dentro de `SMB_FOLDER` está abierta por la consola. Si la terminal no tiene permisos de Administrador, muestra un aviso único en consola.
+* **`obtener_iso_activa()`**: ejecuta `powershell -NoProfile -Command "Get-SmbOpenFile | Select-Object -ExpandProperty Path"` para obtener la ruta completa de cada archivo abierto por SMB y devuelve la primera ruta que contenga `SMB_FOLDER` y termine en `.iso` (sin distinguir mayúsculas/minúsculas). Reemplaza a `net file` para evitar rutas truncadas (`D:\PS2SMB\...`). Si la terminal no tiene permisos de Administrador, muestra un aviso único en consola.
 * **`guardar_sesion(juego, inicio_ts, fin_ts)`**: agrega la sesión a `ps2_stats.json` cuando la duración es de al menos **15 segundos** (ignora lecturas accidentales más cortas).
 * **`main()`**: conecta con Discord Rich Presence, ejecuta el bucle de monitoreo cada `POLL_INTERVAL` segundos y gestiona cambios de juego, cierre de juego y salida segura con `Ctrl+C`.
 
@@ -101,7 +112,8 @@ Cada sesión registrada se guarda en una lista JSON con la siguiente estructura 
 
 ### Notas y limitaciones conocidas
 
-* Si se ejecuta sin permisos de Administrador, `net file` devuelve error de acceso y no podrá detectar juegos abiertos.
-* En rutas muy largas, la salida tabular de `net file` en Windows puede truncar parte de la ruta; si deja de verse `SMB_FOLDER` o la extensión `.iso`, el script no podrá coincidir con esa línea.
+* Si se ejecuta sin permisos de Administrador, `Get-SmbOpenFile` falla y no podrá detectar juegos abiertos (el script muestra un aviso único en consola).
+* El uso de `Get-SmbOpenFile` reemplaza a `net file` y resuelve el problema de rutas recortadas en nombres largos.
 * Si Discord se inicia después de abrir el script, reinicia `ps2_tracker.py` para establecer la conexión de Rich Presence.
 * Se ignoran sesiones menores a 15 segundos para evitar registros accidentales al navegar por OPL.
+* `ps2_stats.json` es un archivo local de estadísticas generado en tiempo de ejecución junto al script.
