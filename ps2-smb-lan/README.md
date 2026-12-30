@@ -1,8 +1,13 @@
 # Configuración de Servidor SMB para PlayStation 2
 
-Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB.
+Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB. También documenta el script en desarrollo `ps2_tracker.py` para el seguimiento de juegos y la integración con Discord Rich Presence.
 
-## Instrucciones de Configuración
+## Archivos en esta carpeta
+
+* `README.md` — Guía de configuración de red SMB para PlayStation 2 y documentación del script.
+* `ps2_tracker.py` — Script en Python (en desarrollo) orientado al monitoreo de juegos en la carpeta SMB y estadísticas con Discord Rich Presence.
+
+## Instrucciones de Configuración SMB
 
 1. **Crear el directorio raíz**
    Crea una carpeta en el almacenamiento de tu PC y nómbrala exactamente `PS2SMB`.
@@ -29,3 +34,38 @@ Este documento detalla los pasos necesarios para conectar una consola PlayStatio
 
 8. **Verificación de conexión**
    Enciende la consola, inicia el gestor de juegos y verifica que la conexión de red se haya establecido correctamente para mostrar el catálogo alojado en el PC.
+
+## Script `ps2_tracker.py` (En desarrollo)
+
+Este script está pensado para monitorear la carpeta compartida `PS2SMB`, registrar estadísticas de juego en `ps2_stats.json` y mostrar el estado en Discord mediante **Discord Rich Presence** (`pypresence`).
+
+### Requisitos
+
+* Python 3
+* Dependencia externa:
+
+```bash
+pip install pypresence
+```
+
+### Configuración actual
+
+En `ps2_tracker.py` se definen los siguientes parámetros base:
+
+| Constante | Descripción | Valor actual |
+| :--- | :--- | :--- |
+| `CLIENT_ID` | ID de la aplicación de Discord para Rich Presence | `"1587658994393161876"` |
+| `SMB_FOLDER` | Ruta local de la carpeta compartida de PS2 | `r"D:\PS2SMB"` |
+| `POLL_INTERVAL` | Intervalo de revisión en segundos | `5` |
+| `STATS_FILE` | Archivo de salida para estadísticas | `"ps2_stats.json"` |
+
+### Funcionalidad implementada
+
+* **`limpiar_nombre_juego(ruta)`**: extrae el nombre base del archivo ISO, elimina la extensión `.iso`/`.ISO`, remueve códigos de región/catálogo de PS2 (por ejemplo `SLUS_212.40.` o `SCES_512.34.`) y reemplaza los guiones bajos (`_`) por espacios.
+
+### Estado actual y pendientes
+
+El archivo se encuentra en una etapa inicial (WIP):
+
+* Falta agregar `import re` al inicio del script, ya que `limpiar_nombre_juego` utiliza `re.sub(...)`.
+* Falta implementar el bucle principal de detección de archivos abiertos en la carpeta SMB, el guardado de estadísticas en `ps2_stats.json` y la conexión/actualización con `pypresence.Presence`.
