@@ -48,16 +48,16 @@ Este documento detalla los pasos necesarios para conectar una consola PlayStatio
 
 ## Tracker de juegos y Discord Rich Presence (`ps2_tracker.py`)
 
-El script consulta periódicamente en Windows qué archivo `.iso` dentro de `D:\PS2SMB` mantiene abierto la PS2 mediante SMB, usando PowerShell (`Get-SmbOpenFile`) para obtener la ruta completa sin recortes. Luego limpia el nombre del juego, actualiza el estado en Discord y guarda cada sesión en un archivo JSON.
+El script consulta periódicamente en Windows qué archivo `.iso` dentro de `D:\PS2SMB` mantiene abierto la PS2 mediante SMB, usando PowerShell (`Get-SmbOpenFile`) para obtener la ruta completa sin recortes. Luego limpia el nombre del juego, obtiene su código real (desde el nombre del archivo o leyendo `SYSTEM.CNF` dentro de la ISO), muestra la **carátula oficial en Discord Rich Presence** y guarda cada sesión en un archivo JSON.
 
 ### Requisitos
 
 * **Windows** con **PowerShell** (utiliza `Get-SmbOpenFile | Select-Object -ExpandProperty Path` con codificación `utf-8`).
-* **Python 3**.
+* **Python 3** (usa solo librería estándar + `pypresence`).
 * Dependencia externa: `pypresence`.
 * **Permisos de Administrador** al ejecutar la terminal (obligatorio para que `Get-SmbOpenFile` pueda consultar archivos abiertos por SMB).
 * **Discord** abierto en el PC si deseas mostrar el estado en Rich Presence.
-* *(Opcional)* Para que se muestre el icono, debe existir una imagen llamada `ps2_logo` cargada en los *Rich Presence Assets* de la aplicación asociada al `CLIENT_ID` en el Discord Developer Portal.
+* *(Opcional)* Si alguna ISO no tiene código reconocible ni en el nombre ni en `SYSTEM.CNF`, usa el asset de respaldo `ps2_logo` (configurado en *Rich Presence Assets* del Discord Developer Portal).
 
 ### Instalación y uso
 
@@ -91,9 +91,11 @@ En `ps2_tracker.py` puedes ajustar estas constantes según tu entorno:
 ### Funciones principales
 
 * **`limpiar_nombre_juego(ruta)`**: obtiene el nombre base del archivo, elimina la extensión `.iso`/`.ISO`, remueve códigos de catálogo de PS2 (por ejemplo `SLUS_212.40.` o `SCES_512.34.`) y reemplaza los guiones bajos (`_`) por espacios.
+* **`extraer_codigo_desde_iso(ruta)`**: lee el descriptor **ISO-9660** (sector 16) para localizar `SYSTEM.CNF` en el directorio raíz (compatible incluso con ISOs DVD-9 > 4 GB) y extrae el código de la línea `BOOT2 = cdrom0:\...`. Si no lo encuentra por ISO-9660, hace un respaldo escaneando los primeros **5 MB** en binario.
+* **`extraer_codigo_juego(ruta)`**: primero intenta extraer el código desde el nombre del archivo (`r'([A-Z]{4}_\d{3}\.\d{2})'`), lo convierte al formato `SLUS-21240` y, si no está en el nombre, llama a `extraer_codigo_desde_iso(ruta)`.
 * **`obtener_iso_activa()`**: ejecuta `powershell -NoProfile -Command "Get-SmbOpenFile | Select-Object -ExpandProperty Path"` para obtener la ruta completa de cada archivo abierto por SMB y devuelve la primera ruta que contenga `SMB_FOLDER` y termine en `.iso` (sin distinguir mayúsculas/minúsculas). Reemplaza a `net file` para evitar rutas truncadas (`D:\PS2SMB\...`). Si la terminal no tiene permisos de Administrador, muestra un aviso único en consola.
 * **`guardar_sesion(juego, inicio_ts, fin_ts)`**: agrega la sesión a `ps2_stats.json` cuando la duración es de al menos **15 segundos** (ignora lecturas accidentales más cortas).
-* **`main()`**: conecta con Discord Rich Presence, ejecuta el bucle de monitoreo cada `POLL_INTERVAL` segundos y gestiona cambios de juego, cierre de juego y salida segura con `Ctrl+C`.
+* **`main()`**: conecta con Discord Rich Presence, ejecuta el bucle de monitoreo cada `POLL_INTERVAL` segundos, arma la URL de la carátula oficial (`https://raw.githubusercontent.com/xlenore/ps2-covers/main/covers/default/{codigo}.jpg`, con respaldo `"ps2_logo"`) y gestiona cambios de juego, cierre de juego y salida segura con `Ctrl+C`.
 
 ### Formato de `ps2_stats.json`
 
@@ -116,4 +118,5 @@ Cada sesión registrada se guarda en una lista JSON con la siguiente estructura 
 * El uso de `Get-SmbOpenFile` reemplaza a `net file` y resuelve el problema de rutas recortadas en nombres largos.
 * Si Discord se inicia después de abrir el script, reinicia `ps2_tracker.py` para establecer la conexión de Rich Presence.
 * Se ignoran sesiones menores a 15 segundos para evitar registros accidentales al navegar por OPL.
+* Las carátulas oficiales se cargan directamente desde `xlenore/ps2-covers` usando el código real del juego (`SLUS-XXXXX`, `SCUS-XXXXX`, `SLES-XXXXX`, `SCES-XXXXX`, etc.); para mods o códigos sin portada en ese repositorio, Discord simplemente omite la imagen.
 * `ps2_stats.json` es un archivo local de estadísticas generado en tiempo de ejecución junto al script.
