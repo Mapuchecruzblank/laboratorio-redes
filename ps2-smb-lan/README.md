@@ -1,11 +1,11 @@
 # Configuración de Servidor SMB para PlayStation 2
 
-Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB. También documenta el script en desarrollo `ps2_tracker.py` para el seguimiento de juegos y la integración con Discord Rich Presence.
+Este documento detalla los pasos necesarios para conectar una consola PlayStation 2 directamente a un PC mediante un cable de red (RJ45) y cargar juegos a través de la red local utilizando el protocolo SMB. También documenta `ps2_tracker.py`, un script en Python para detectar el juego activo en la PS2, mostrarlo en **Discord Rich Presence** y registrar estadísticas de uso en JSON.
 
 ## Archivos en esta carpeta
 
-* `README.md` — Guía de configuración de red SMB para PlayStation 2 y documentación del script.
-* `ps2_tracker.py` — Script en Python (en desarrollo) orientado al monitoreo de juegos en la carpeta SMB y estadísticas con Discord Rich Presence.
+* `README.md` — Guía de configuración de red SMB para PlayStation 2 y documentación de uso del tracker.
+* `ps2_tracker.py` — Script en Python que monitorea archivos `.iso` abiertos por SMB, actualiza Discord Rich Presence y guarda el historial de sesiones en `ps2_stats.json`.
 
 ## Instrucciones de Configuración SMB
 
@@ -35,37 +35,73 @@ Este documento detalla los pasos necesarios para conectar una consola PlayStatio
 8. **Verificación de conexión**
    Enciende la consola, inicia el gestor de juegos y verifica que la conexión de red se haya establecido correctamente para mostrar el catálogo alojado en el PC.
 
-## Script `ps2_tracker.py` (En desarrollo)
+## Tracker de juegos y Discord Rich Presence (`ps2_tracker.py`)
 
-Este script está pensado para monitorear la carpeta compartida `PS2SMB`, registrar estadísticas de juego en `ps2_stats.json` y mostrar el estado en Discord mediante **Discord Rich Presence** (`pypresence`).
+El script consulta periódicamente en Windows qué archivo `.iso` dentro de `D:\PS2SMB` mantiene abierto la PS2 mediante SMB, limpia el nombre del juego, actualiza el estado en Discord y guarda cada sesión en un archivo JSON.
 
 ### Requisitos
 
-* Python 3
-* Dependencia externa:
+* **Windows** (utiliza el comando `net file` con codificación `cp850`).
+* **Python 3**.
+* Dependencia externa: `pypresence`.
+* **Permisos de Administrador** al ejecutar la terminal (obligatorio para que `net file` pueda listar archivos abiertos por SMB).
+* **Discord** abierto en el PC si deseas mostrar el estado en Rich Presence.
+* *(Opcional)* Para que se muestre el icono, debe existir una imagen llamada `ps2_logo` cargada en los *Rich Presence Assets* de la aplicación asociada al `CLIENT_ID` en el Discord Developer Portal.
 
-```bash
+### Instalación y uso
+
+1. Instala la dependencia:
+
+```powershell
 pip install pypresence
 ```
 
-### Configuración actual
+2. Abre **PowerShell** o **Símbolo del sistema (CMD)** como **Administrador**.
 
-En `ps2_tracker.py` se definen los siguientes parámetros base:
+3. Ejecuta el script:
+
+```powershell
+python D:\PS2SMB\ps2_tracker.py
+```
+
+Para detenerlo y guardar la sesión en curso, presiona `Ctrl+C`.
+
+### Configuración
+
+En `ps2_tracker.py` puedes ajustar estas constantes según tu entorno:
 
 | Constante | Descripción | Valor actual |
 | :--- | :--- | :--- |
 | `CLIENT_ID` | ID de la aplicación de Discord para Rich Presence | `"1587658994393161876"` |
 | `SMB_FOLDER` | Ruta local de la carpeta compartida de PS2 | `r"D:\PS2SMB"` |
 | `POLL_INTERVAL` | Intervalo de revisión en segundos | `5` |
-| `STATS_FILE` | Archivo de salida para estadísticas | `"ps2_stats.json"` |
+| `STATS_FILE` | Archivo de salida para estadísticas (junto al script) | `ps2_stats.json` |
 
-### Funcionalidad implementada
+### Funciones principales
 
-* **`limpiar_nombre_juego(ruta)`**: extrae el nombre base del archivo ISO, elimina la extensión `.iso`/`.ISO`, remueve códigos de región/catálogo de PS2 (por ejemplo `SLUS_212.40.` o `SCES_512.34.`) y reemplaza los guiones bajos (`_`) por espacios.
+* **`limpiar_nombre_juego(ruta)`**: obtiene el nombre base del archivo, elimina la extensión `.iso`/`.ISO`, remueve códigos de catálogo de PS2 (por ejemplo `SLUS_212.40.` o `SCES_512.34.`) y reemplaza los guiones bajos (`_`) por espacios.
+* **`obtener_iso_activa()`**: ejecuta `net file` para detectar qué `.iso` dentro de `SMB_FOLDER` está abierta por la consola. Si la terminal no tiene permisos de Administrador, muestra un aviso único en consola.
+* **`guardar_sesion(juego, inicio_ts, fin_ts)`**: agrega la sesión a `ps2_stats.json` cuando la duración es de al menos **15 segundos** (ignora lecturas accidentales más cortas).
+* **`main()`**: conecta con Discord Rich Presence, ejecuta el bucle de monitoreo cada `POLL_INTERVAL` segundos y gestiona cambios de juego, cierre de juego y salida segura con `Ctrl+C`.
 
-### Estado actual y pendientes
+### Formato de `ps2_stats.json`
 
-El archivo se encuentra en una etapa inicial (WIP):
+Cada sesión registrada se guarda en una lista JSON con la siguiente estructura (el archivo se crea junto a `ps2_tracker.py` incluso si la terminal se abrió desde `C:\Windows\System32`):
 
-* Falta agregar `import re` al inicio del script, ya que `limpiar_nombre_juego` utiliza `re.sub(...)`.
-* Falta implementar el bucle principal de detección de archivos abiertos en la carpeta SMB, el guardado de estadísticas en `ps2_stats.json` y la conexión/actualización con `pypresence.Presence`.
+```json
+[
+  {
+    "juego": "God of War",
+    "inicio": "2026-12-30T00:05:10.123456",
+    "fin": "2026-12-30T00:42:35.654321",
+    "duracion_segundos": 2245
+  }
+]
+```
+
+### Notas y limitaciones conocidas
+
+* Si se ejecuta sin permisos de Administrador, `net file` devuelve error de acceso y no podrá detectar juegos abiertos.
+* En rutas muy largas, la salida tabular de `net file` en Windows puede truncar parte de la ruta; si deja de verse `SMB_FOLDER` o la extensión `.iso`, el script no podrá coincidir con esa línea.
+* Si Discord se inicia después de abrir el script, reinicia `ps2_tracker.py` para establecer la conexión de Rich Presence.
+* Se ignoran sesiones menores a 15 segundos para evitar registros accidentales al navegar por OPL.
